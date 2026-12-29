@@ -19,3 +19,5 @@ tests/screenshots/
 indexnow.key
 urls.txt
 .indexnow-state.json
+# 本機圖庫位置，每台電腦各寫各的
+library.local.json
