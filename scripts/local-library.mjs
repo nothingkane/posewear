@@ -39,9 +39,10 @@ async function walk(dir) {
   } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
 }
 
-export async function openLibrary(root) {
+export async function openLibrary(root, rescanMs = 15000) {
   await fs.access(root);
-  const files = new Map(), originals = new Map();
+  const files = new Map();
+  let originals = new Map();
   const gia = path.join(root,'ギア_anhao版'), depth = path.join(root,'深度圖_自算');
   const depthFiles = new Set(await walk(depth));
   const table = (await fs.readFile(path.join(gia,'原始編號對照.csv'),'utf8')).replace(/^\uFEFF/,'').trim().split(/\r?\n/).slice(1);
@@ -66,13 +67,19 @@ export async function openLibrary(root) {
     const match = path.basename(file).match(/^([A-Z]\d+(?:-[a-z0-9]+)?)_/);
     if (match) files.set('x/'+match[1],file);
   }
-  for (const [folder,kind] of Object.entries(extras)) {
-    for (const file of await walk(path.join(root,'原圖補件',folder))) {
-      const id = path.parse(file).name.split(' ')[0];
-      originals.set(kind+'/'+id,file);
-      if (!files.has(kind+'/'+id)) files.set(kind+'/'+id,file);
+  const scanExtras = async () => {
+    const found = new Map();
+    for (const [folder,kind] of Object.entries(extras)) {
+      for (const file of await walk(path.join(root,'原圖補件',folder))) {
+        // 人像站存下來的檔名是 ai-face-編號、ai-styling-編號；重複下載時瀏覽器會在後面加「 (1)」
+        found.set(kind+'/'+path.parse(file).name.replace(/^ai-(?:face|styling)-/,'').split(' ')[0],file);
+      }
     }
-  }
+    originals = found;
+  };
+  await scanExtras();
+  // 學長邊看邊存圖，存好重新整理網頁就要看得到，不用重開
+  setInterval(() => scanExtras().catch(error => console.warn('原圖補件重掃失敗：'+error.message)),rescanMs).unref();
   const counts = {};
   for (const key of files.keys()) counts[key[0]] = (counts[key[0]] || 0) + 1;
   return {
@@ -80,7 +87,7 @@ export async function openLibrary(root) {
     find(url) {
       const wanted = imageKey(url);
       if (!wanted) return undefined;
-      return (wanted.original && originals.get(wanted.key)) || files.get(wanted.key);
+      return (wanted.original && originals.get(wanted.key)) || files.get(wanted.key) || originals.get(wanted.key);
     },
   };
 }
